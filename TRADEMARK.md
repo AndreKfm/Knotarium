@@ -4,10 +4,11 @@ Knotarium® is a trademark of Andre Kaufmann, registered in Germany as a word ma
 with the German Patent and Trade Mark Office (DPMA), registration no. 30 2026 238 640.
 
 The source code is licensed under the [Apache License 2.0](LICENSE). That license
-covers the code, not the name: section 6 grants no right to use the trademark beyond
-reasonable and customary use in describing the origin of the work. This page explains
-what that means in practice. It does not restrict anything the license allows you to
-do with the code.
+covers the code, not the name: section 6 grants no right to use the trademark except
+for reasonable and customary use in describing the origin of the work and for
+reproducing the content of the [NOTICE](NOTICE) file. This page explains what that
+means in practice. It does not restrict anything the license allows you to do with the
+code.
 
 ## You don't need permission to
 
@@ -18,6 +19,8 @@ do with the code.
   work is not the official project and is not endorsed by it.
 - **Run and redistribute unmodified official releases** under the name Knotarium.
 - **Fork the repository to contribute back**, keeping its name in the fork.
+- **Keep the attribution the license requires**, including the content of the NOTICE
+  file and existing copyright notices, even in a fork that has its own name.
 
 ## Please ask first if you want to
 
