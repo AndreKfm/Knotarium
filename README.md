@@ -148,6 +148,8 @@ Knotarium is built with heavy use of **AI-assisted development** (Claude Code). 
 
 [Apache License 2.0](LICENSE) — see [NOTICE](NOTICE) for attribution and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for bundled open-source components.
 
+Knotarium® is a trademark of Andre Kaufmann, registered in Germany. The license covers the code, not the name — see the [trademark policy](TRADEMARK.md).
+
 ## Contributing
 
 Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md) before opening a pull request.
