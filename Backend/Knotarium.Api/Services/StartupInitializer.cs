@@ -601,6 +601,27 @@ public static class StartupInitializer
         }
     }
 
+    /// <summary>
+    /// Rewrites schedule fire times that earlier versions stored with a local offset. Those rows hold local
+    /// clock ticks, so the "due" query compared them wrongly with UTC and the schedule fired hours off.
+    /// Saving them again normalizes them to UTC (see <c>UtcDateTimeOffsetToBinaryConverter</c>). Idempotent.
+    /// </summary>
+    /// <returns>The number of schedules repaired.</returns>
+    public static async Task<int> NormalizeScheduleTimestampsAsync(AppDbContext db)
+    {
+        var schedules = await db.Schedules.ToListAsync();
+        var legacy = schedules.Where(schedule => schedule.NextFireAtUtc.Offset != TimeSpan.Zero).ToList();
+        foreach (var schedule in legacy)
+        {
+            schedule.NextFireAtUtc = schedule.NextFireAtUtc.ToUniversalTime();
+            // Same instant, so change detection sees no difference; force the column to be written.
+            db.Entry(schedule).Property(item => item.NextFireAtUtc).IsModified = true;
+        }
+
+        await db.SaveChangesAsync();
+        return legacy.Count;
+    }
+
     /// <summary>Verify the append-only audit chain; a broken hash chain aborts startup.</summary>
     public static async Task VerifyAuditChainAsync(AppDbContext db)
     {
