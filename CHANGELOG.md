@@ -11,6 +11,14 @@ the user-facing highlights per version.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [1.0.2] — 2026-12-24
+
+A patch release for cron schedules. If any of yours uses a time zone other than UTC,
+upgrade: it has been firing at the wrong hour. The only other change since 1.0.1 is a
+[trademark policy](TRADEMARK.md).
+
 ### Fixed
 
 - **Schedules in a time zone other than UTC now fire at the right hour.** The next
@@ -150,6 +158,7 @@ rather than the delta from the last candidate.
   [install guide](help/pages/install.html). See also the [README](README.md#download).
 - macOS builds are not published; run from source or use the container image.
 
-[Unreleased]: https://github.com/AndreKfm/Knotarium/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/AndreKfm/Knotarium/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/AndreKfm/Knotarium/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/AndreKfm/Knotarium/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/AndreKfm/Knotarium/releases/tag/v1.0.0
