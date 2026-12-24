@@ -18,10 +18,8 @@ public class SqliteExecutionJournalWriter : IExecutionJournalWriter
         INSERT INTO JournalEntries (Id, ExecutionInstanceId, NodeId, Timestamp, EventType, Message, Data)
         VALUES (@Id, @ExecutionInstanceId, @NodeId, @Timestamp, @EventType, @Message, @Data);";
 
-    // Same on-disk representation EF uses for DateTimeOffset, hoisted so the expression is compiled once.
-    private static readonly Func<DateTimeOffset, long> ToProviderTimestamp =
-        new Microsoft.EntityFrameworkCore.Storage.ValueConversion.DateTimeOffsetToBinaryConverter()
-            .ConvertToProviderExpression.Compile();
+    // Same on-disk representation AppDbContext uses for DateTimeOffset.
+    private static readonly Func<DateTimeOffset, long> ToProviderTimestamp = UtcDateTimeOffsetToBinaryConverter.ToBinary;
 
     private readonly string _connectionString;
     private readonly SqliteConnection? _testConnection;

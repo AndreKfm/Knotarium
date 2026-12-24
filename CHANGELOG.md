@@ -11,7 +11,17 @@ the user-facing highlights per version.
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+- **Schedules in a time zone other than UTC now fire at the right hour.** The next
+  fire time was stored with the zone's local clock but compared with UTC, so a job
+  set for 07:00 in Berlin ran at 08:00 in winter and 09:00 in summer, while zones
+  west of UTC fired hours early. Existing schedules are corrected on the first
+  start after upgrading. If you shifted a cron expression to compensate, shift it
+  back; schedules set to UTC were never affected.
+- **A schedule no longer gets stuck on a slot that has already run.** When a slot was
+  rejected as a duplicate, moving on to the next one failed as well, so the schedule
+  retried the same slot and never fired again.
 
 ## [1.0.1] — 2026-08-16
 

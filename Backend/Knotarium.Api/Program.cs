@@ -507,6 +507,7 @@ using (var scope = app.Services.CreateScope())
     Knotarium.Api.Services.StartupInitializer.MigrateSchema(db);
     await Knotarium.Api.Services.StartupInitializer.VerifyAuditChainAsync(db);
     await Knotarium.Api.Services.StartupInitializer.HealSocketMappingsAsync(db, startupLogger);
+    await Knotarium.Api.Services.StartupInitializer.NormalizeScheduleTimestampsAsync(db);
 
     // Restore the persisted arming state (the operator's last explicit choice via the arming endpoint).
     // Precedence: persisted value > "Runtime:Armed" config seed > disarmed. A fresh install therefore

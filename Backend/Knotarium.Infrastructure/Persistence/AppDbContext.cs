@@ -542,8 +542,9 @@ public class AppDbContext : DbContext
             entity.Property(c => c.SecuritySchemeType).IsRequired();
         });
 
-        // Apply DateTimeOffset converter for SQLite compatibility (so OrderBy operates on binary values rather than text)
-        var dateTimeOffsetConverter = new DateTimeOffsetToBinaryConverter();
+        // Apply DateTimeOffset converter for SQLite compatibility (so OrderBy operates on binary values rather than text).
+        // Normalizes to UTC on write: the binary form only compares correctly between values of equal offset.
+        var dateTimeOffsetConverter = new UtcDateTimeOffsetToBinaryConverter();
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
         {
             foreach (var property in entityType.GetProperties())

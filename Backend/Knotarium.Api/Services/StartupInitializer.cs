@@ -601,6 +601,33 @@ public static class StartupInitializer
         }
     }
 
+    /// <summary>
+    /// Rewrites schedule timestamps that earlier versions stored with a local offset (see
+    /// <c>UtcDateTimeOffsetToBinaryConverter</c>) to the UTC form of the same instant. Idempotent.
+    ///   - Schedules.NextFireAtUtc: local clock ticks compared wrongly with UTC, so schedules fired hours off.
+    ///   - ScheduleFires.PlannedFireAtUtc: part of the unique claim key. A slot claimed in the old form would not
+    ///     block the same slot in UTC form, and could run a second time after the upgrade.
+    /// </summary>
+    /// <returns>The number of rows repaired.</returns>
+    public static async Task<int> NormalizeScheduleTimestampsAsync(AppDbContext db)
+    {
+        // The stored integer is (clock ticks / 1000) << 11, with the offset in minutes as a signed 11-bit value
+        // in the low bits. One minute is 600000 of those units; UTC values have all low bits clear.
+        // OR IGNORE: if the UTC form of a claim already exists, that row guards the slot and the old one stays
+        // as history.
+        var schedules = await db.Database.ExecuteSqlRawAsync(@"
+            UPDATE Schedules
+            SET NextFireAtUtc = ((NextFireAtUtc >> 11) - (((NextFireAtUtc & 2047) + 1024) % 2048 - 1024) * 600000) << 11
+            WHERE (NextFireAtUtc & 2047) <> 0;
+        ");
+        var claims = await db.Database.ExecuteSqlRawAsync(@"
+            UPDATE OR IGNORE ScheduleFires
+            SET PlannedFireAtUtc = ((PlannedFireAtUtc >> 11) - (((PlannedFireAtUtc & 2047) + 1024) % 2048 - 1024) * 600000) << 11
+            WHERE (PlannedFireAtUtc & 2047) <> 0;
+        ");
+        return schedules + claims;
+    }
+
     /// <summary>Verify the append-only audit chain; a broken hash chain aborts startup.</summary>
     public static async Task VerifyAuditChainAsync(AppDbContext db)
     {
