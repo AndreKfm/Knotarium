@@ -19,6 +19,9 @@ the user-facing highlights per version.
   west of UTC fired hours early. Existing schedules are corrected on the first
   start after upgrading. If you shifted a cron expression to compensate, shift it
   back; schedules set to UTC were never affected.
+- **A schedule no longer gets stuck on a slot that has already run.** When a slot was
+  rejected as a duplicate, moving on to the next one failed as well, so the schedule
+  retried the same slot and never fired again.
 
 ## [1.0.1] — 2026-08-16
 

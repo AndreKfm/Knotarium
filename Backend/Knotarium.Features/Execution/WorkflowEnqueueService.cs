@@ -132,6 +132,14 @@ public class WorkflowEnqueueService : IWorkflowEnqueueService
         catch (DbUpdateException ex) when (IsUniqueConstraintViolation(ex))
         {
             await transaction.RollbackAsync(cancellationToken);
+
+            // The caller advances the schedule through the same context next. Left tracked, the rejected claim
+            // would be inserted again by that save, fail again, and pin the schedule to this slot forever.
+            foreach (var entry in ex.Entries)
+            {
+                entry.State = EntityState.Detached;
+            }
+
             _logger.LogWarning(
                 "Duplicate schedule fire rejected for schedule {ScheduleId} at {PlannedFireAtUtc}.",
                 scheduleId,

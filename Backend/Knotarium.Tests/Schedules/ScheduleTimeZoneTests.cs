@@ -12,6 +12,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Knotarium.Api.Services;
 using Knotarium.Core.Contracts;
 using Knotarium.Core.Domain;
+using Knotarium.Features.Execution;
 using Knotarium.Features.Schedules;
 using Knotarium.Infrastructure.Persistence;
 using Xunit;
@@ -62,14 +63,8 @@ public sealed class ScheduleTimeZoneTests : IDisposable
     {
         await SyncAsync("Europe/Berlin", new FixedTimeProvider(Utc("2026-12-24T00:30:00Z")));
 
-        // What 1.0.1 and earlier wrote for 07:00 in Berlin: local clock ticks plus a 60-minute offset.
         var localSeven = new DateTimeOffset(2026, 12, 24, 7, 0, 0, TimeSpan.FromHours(1));
-        await using (var command = _connection.CreateCommand())
-        {
-            command.CommandText = "UPDATE Schedules SET NextFireAtUtc = $value";
-            command.Parameters.AddWithValue("$value", ((localSeven.Ticks / 1000) << 11) | 60);
-            Assert.Equal(1, await command.ExecuteNonQueryAsync());
-        }
+        Assert.Equal(1, await ExecuteAsync("UPDATE Schedules SET NextFireAtUtc = $p0", LegacyBinary(localSeven)));
 
         var due = Utc("2026-12-24T06:00:05Z");
         Assert.Empty(await EvaluateAsync(due));   // the legacy row is missed ...
@@ -86,10 +81,101 @@ public sealed class ScheduleTimeZoneTests : IDisposable
         Assert.Equal(localSeven, Assert.Single(await EvaluateAsync(due)));   // ... and fires once repaired.
     }
 
-    private async Task SyncAsync(string timeZoneId, TimeProvider time)
+    [Fact]
+    public async Task Slot_claimed_before_the_upgrade_does_not_run_again_after_it()
+    {
+        // An earlier version ran the 07:00 New York slot (12:00 UTC) at 07:00 UTC, five hours early.
+        var workflowId = await SyncAsync("America/New_York", new FixedTimeProvider(Utc("2026-12-24T06:30:00Z")));
+        var slot = new DateTimeOffset(2026, 12, 24, 7, 0, 0, TimeSpan.FromHours(-5));
+        await SeedClaimAsync(LegacyBinary(slot));
+
+        await using (var context = CreateContext())
+        {
+            Assert.Equal(1, await StartupInitializer.NormalizeScheduleTimestampsAsync(context));
+        }
+
+        // Saving the workflow after the upgrade computes the same slot again.
+        await SyncAsync("America/New_York", new FixedTimeProvider(Utc("2026-12-24T08:00:00Z")), workflowId);
+
+        await using (var context = CreateContext())
+        {
+            var now = new FixedTimeProvider(Utc("2026-12-24T12:00:05Z"));
+            await new ScheduleEvaluationService(
+                new DbScheduleStore(context),
+                new WorkflowEnqueueService(
+                    context,
+                    new WorkflowExecutionQueue(),
+                    new ActiveWorkflowVersionService(context, now),
+                    now,
+                    NullLogger<WorkflowEnqueueService>.Instance),
+                now,
+                NullLogger<ScheduleEvaluationService>.Instance).EvaluateActiveSchedulesAsync();
+        }
+
+        await using var verification = CreateContext();
+        Assert.Equal(slot, Assert.Single(await verification.ScheduleFires.ToListAsync()).PlannedFireAtUtc);
+        Assert.Equal(Utc("2026-12-25T12:00:00Z"), (await verification.Schedules.SingleAsync()).NextFireAtUtc);
+    }
+
+    [Fact]
+    public async Task Repair_keeps_every_claim_when_two_rows_stand_for_the_same_slot()
+    {
+        await SyncAsync("America/New_York", new FixedTimeProvider(Utc("2026-12-24T06:30:00Z")));
+        var slot = new DateTimeOffset(2026, 12, 24, 7, 0, 0, TimeSpan.FromHours(-5));
+        await SeedClaimAsync(LegacyBinary(slot));
+        await SeedClaimAsync(LegacyBinary(slot.ToUniversalTime()));
+
+        await using (var context = CreateContext())
+        {
+            await StartupInitializer.NormalizeScheduleTimestampsAsync(context);
+        }
+
+        await using var verification = CreateContext();
+        var claims = await verification.ScheduleFires.ToListAsync();
+        Assert.Equal(2, claims.Count);
+        Assert.All(claims, claim => Assert.Equal(slot, claim.PlannedFireAtUtc));
+        Assert.Single(claims, claim => claim.PlannedFireAtUtc.Offset == TimeSpan.Zero);
+    }
+
+    /// <summary>What 1.0.1 and earlier stored: local clock ticks plus the offset in minutes.</summary>
+    private static long LegacyBinary(DateTimeOffset value)
+        => ((value.Ticks / 1000) << 11) | ((long)value.Offset.TotalMinutes & 0x7FF);
+
+    private async Task SeedClaimAsync(long plannedFireAt)
+    {
+        await using var context = CreateContext();
+        var fire = new ScheduleFire
+        {
+            Id = Guid.NewGuid(),
+            ScheduleId = (await context.Schedules.SingleAsync()).Id,
+            PlannedFireAtUtc = DateTimeOffset.UnixEpoch,
+            FiredAtUtc = Utc("2026-12-24T07:00:05Z"),
+            Status = ScheduleFireStatus.ExecutionCreated,
+        };
+        context.ScheduleFires.Add(fire);
+        await context.SaveChangesAsync();
+        Assert.Equal(1, await ExecuteAsync(
+            "UPDATE ScheduleFires SET PlannedFireAtUtc = $p0 WHERE PlannedFireAtUtc = $p1",
+            plannedFireAt,
+            LegacyBinary(DateTimeOffset.UnixEpoch)));
+    }
+
+    private async Task<int> ExecuteAsync(string sql, params long[] values)
+    {
+        await using var command = _connection.CreateCommand();
+        command.CommandText = sql;
+        for (var i = 0; i < values.Length; i++)
+        {
+            command.Parameters.AddWithValue($"$p{i}", values[i]);
+        }
+
+        return await command.ExecuteNonQueryAsync();
+    }
+
+    private async Task<WorkflowDefinitionId> SyncAsync(string timeZoneId, TimeProvider time, WorkflowDefinitionId? workflowId = null)
     {
         var workflow = new WorkflowDefinition(
-            WorkflowDefinitionId.New(),
+            workflowId ?? WorkflowDefinitionId.New(),
             "daily",
             [new NodeDefinition(new NodeId("schedule"), "scheduler", new Dictionary<string, object>
             {
@@ -100,6 +186,7 @@ public sealed class ScheduleTimeZoneTests : IDisposable
 
         await using var context = CreateContext();
         await new WorkflowScheduleSynchronizer(context, time).SyncAsync(workflow);
+        return workflow.Id;
     }
 
     /// <summary>Evaluates once at <paramref name="now"/> and returns the slots that were claimed.</summary>
