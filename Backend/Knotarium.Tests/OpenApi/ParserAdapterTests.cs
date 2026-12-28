@@ -153,12 +153,17 @@ public class ParserAdapterTests
     [Fact]
     public async Task Parse_YamlAliasBomb_IsRejected()
     {
-        // Nine levels of nine aliases each: under 500 characters that expand to 9^9 nodes.
+        // Seven levels of nine aliases each: under 400 characters that expand to millions of nodes, yet small
+        // enough not to exhaust the machine if the limit ever stops working.
         var yaml = new StringBuilder("paths: {}\nx-0: &a0 [" + string.Join(",", Enumerable.Repeat("lol", 9)) + "]\n");
-        for (var i = 1; i < 9; i++)
+        for (var i = 1; i < 7; i++)
             yaml.Append($"x-{i}: &a{i} [{string.Join(",", Enumerable.Repeat($"*a{i - 1}", 9))}]\n");
 
-        await Assert.ThrowsAsync<OpenApiParseException>(() => ParseYaml(yaml.ToString()));
+        var error = await Assert.ThrowsAsync<OpenApiParseException>(() => ParseYaml(yaml.ToString()));
+
+        // The parser wraps every exception, an out-of-memory included, so check that the limit was the reason.
+        Assert.Null(error.InnerException);
+        Assert.Contains("expands aliases", error.Message);
     }
 
     [Theory]
