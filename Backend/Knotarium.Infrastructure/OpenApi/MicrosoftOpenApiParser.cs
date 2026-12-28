@@ -19,10 +19,16 @@ namespace Knotarium.Infrastructure.OpenApi;
 
 public sealed class MicrosoftOpenApiParser : IOpenApiParser
 {
+    // How many nodes YAML aliases may expand to. The library allows 5,000, which rejects ordinary specs
+    // that share a few responses across several hundred operations. This still stops a "billion laughs"
+    // document after some 100 MB at most.
+    private const uint MaxAliasExpansionNodeCount = 500_000;
+
     private static readonly OpenApiReaderSettings ReaderSettings = CreateSettings();
 
     private static OpenApiReaderSettings CreateSettings()
     {
+        YamlConverter.MaxAliasExpansionNodeCount = MaxAliasExpansionNodeCount; // process-wide in the library
         var settings = new OpenApiReaderSettings();
         settings.TryAddReader("yaml", new OpenApiYamlReader());
         return settings;

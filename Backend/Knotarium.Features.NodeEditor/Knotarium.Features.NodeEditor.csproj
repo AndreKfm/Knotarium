@@ -14,7 +14,8 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.12.0" />
-    <PackageReference Include="YamlDotNet" Version="16.3.0" />
+    <!-- 16.3.0 is affected by GHSA-r5w3-c3gf-w53h (stack overflow on self-referencing YAML); fixed by 18.1.2. -->
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
 </Project>
