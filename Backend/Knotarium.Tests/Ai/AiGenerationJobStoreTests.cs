@@ -3,7 +3,6 @@
 
 using System;
 using System.Collections.Generic;
-using Knotarium.Api.Services.Ai;
 using Knotarium.Features.Ai;
 using Knotarium.Core.Domain;
 using Xunit;

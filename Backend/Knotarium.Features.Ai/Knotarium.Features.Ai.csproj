@@ -10,7 +10,6 @@
   <ItemGroup>
     <ProjectReference Include="..\Knotarium.Core\Knotarium.Core.csproj" />
     <ProjectReference Include="..\Knotarium.Features.Compiler\Knotarium.Features.Compiler.csproj" />
-    <ProjectReference Include="..\Knotarium.Features.Settings\Knotarium.Features.Settings.csproj" />
     <ProjectReference Include="..\Knotarium.Features.Portability\Knotarium.Features.Portability.csproj" />
   </ItemGroup>
 

@@ -4,9 +4,9 @@
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Knotarium.Core.Contracts;
 using Knotarium.Core.Domain;
 using Knotarium.Features.Ai.Providers;
-using Knotarium.Features.Settings;
 
 namespace Knotarium.Features.Ai;
 
@@ -21,9 +21,9 @@ public sealed class AiProviderConfigStore : IAiProviderConfigStore
 {
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
-    private readonly GlobalSettingsService _settings;
+    private readonly ISettingsStore _settings;
 
-    public AiProviderConfigStore(GlobalSettingsService settings) => _settings = settings;
+    public AiProviderConfigStore(ISettingsStore settings) => _settings = settings;
 
     public async Task<AiProviderConfig?> GetAsync(CancellationToken cancellationToken = default)
     {

@@ -9,13 +9,13 @@ module:
     The AI workflow-generation slice: turn a natural-language intent into a compiled, preview-ready
     workflow via an LLM + compile/repair loop. Owns the per-vendor chat-provider adapters, the
     prompt builder, the generated-workflow DTO/mapper, the generation orchestrator, and the
-    background generation runner/worker/queue/job-store. Depends only on Core plus the Compiler
-    (compile/repair), Settings (provider config), and Portability (credential-slot handling) leaves.
+    background generation runner/worker/queue/job-store. Depends only on Core (including the
+    ISettingsStore seam for the provider config) plus the Compiler (compile/repair) and Portability
+    (credential-slot handling) leaves.
     The thin HTTP surface (AiGenerationEndpoint) stays in the host.
   allowed_project_dependencies:
     - Knotarium.Core
     - Knotarium.Features.Compiler
-    - Knotarium.Features.Settings
     - Knotarium.Features.Portability
   forbidden_project_dependencies:
     - Knotarium.Api

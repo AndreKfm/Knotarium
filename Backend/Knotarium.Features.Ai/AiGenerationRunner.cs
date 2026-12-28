@@ -7,8 +7,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Knotarium.Core.Contracts;
-using Knotarium.Features.Ai;
-using Knotarium.Features.Compiler;
 
 namespace Knotarium.Features.Ai;
 
