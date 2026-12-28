@@ -86,10 +86,12 @@ public class DelayNodeTaskTests
         );
 
         using var cts = new CancellationTokenSource();
-        cts.CancelAfter(50); // Cancel quickly
 
-        // Act
-        var result = await task.ExecuteAsync(context, cts.Token);
+        // Act: cancel from here while the node waits. A second timer (CancelAfter) could fire after the
+        // delay itself on a busy machine.
+        var running = task.ExecuteAsync(context, cts.Token);
+        cts.Cancel();
+        var result = await running;
 
         // Assert
         Assert.IsType<LegacyNodeResult.Failure>(result);
