@@ -13,6 +13,25 @@ the user-facing highlights per version.
 
 Nothing yet.
 
+## [1.0.3] — 2026-12-28
+
+A security release. Upgrade if you import OpenAPI specs: a crafted YAML file could take
+the server down. Nothing else changes in how Knotarium behaves.
+
+### Security
+
+- **Importing a crafted OpenAPI spec in YAML no longer takes the server down.** A file
+  of a few hundred characters could use up all memory or crash the process while it was
+  being imported, from a file or from a URL. Importing needs a login, but the spec
+  itself may come from someone else. Versions 1.0.0 to 1.0.2 are affected
+  ([GHSA-7pxr-59rr-hqj2](https://github.com/advisories/GHSA-7pxr-59rr-hqj2)); until you
+  upgrade, only import YAML specs you trust. Such a file is now rejected with an error.
+  Ordinary specs that reuse parts through YAML aliases still import, up to 500,000
+  expanded nodes.
+- **Updated two more packages with known vulnerabilities**, `YamlDotNet` and
+  `System.Security.Cryptography.Pkcs` (through MailKit and MimeKit 4.18.2). Knotarium
+  does not use the affected functions of either.
+
 ## [1.0.2] — 2026-12-24
 
 A patch release for cron schedules. If any of yours uses a time zone other than UTC,
@@ -158,7 +177,8 @@ rather than the delta from the last candidate.
   [install guide](help/pages/install.html). See also the [README](README.md#download).
 - macOS builds are not published; run from source or use the container image.
 
-[Unreleased]: https://github.com/AndreKfm/Knotarium/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/AndreKfm/Knotarium/compare/v1.0.3...HEAD
+[1.0.3]: https://github.com/AndreKfm/Knotarium/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/AndreKfm/Knotarium/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/AndreKfm/Knotarium/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/AndreKfm/Knotarium/releases/tag/v1.0.0
