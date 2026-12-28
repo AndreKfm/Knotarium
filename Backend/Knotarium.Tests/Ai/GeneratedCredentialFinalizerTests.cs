@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Knotarium.Api.Services.Ai;
 using Knotarium.Features.Ai;
 using Knotarium.Core.Contracts;
 using Knotarium.Core.Domain;
