@@ -3,6 +3,7 @@
 
 using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using Knotarium.Core.Exceptions;
@@ -138,5 +139,53 @@ public class ParserAdapterTests
     {
         var result = await Parser.ParseAsync(LoadFixture("minimal-no-tags.yaml"));
         Assert.All(result.Operations, op => Assert.False(string.IsNullOrEmpty(op.OperationId)));
+    }
+
+    // -------------------------------------------------------------------------
+    // Hostile YAML: must end in a parse error, not in an out-of-memory or a stack overflow, which would
+    // take the whole host down.
+    // -------------------------------------------------------------------------
+
+    private const string YamlHeader = "openapi: 3.0.0\ninfo: {title: T, version: 0.0.1}\n";
+
+    private static Task ParseYaml(string yaml) => Parser.ParseAsync(Encoding.UTF8.GetBytes(YamlHeader + yaml));
+
+    [Fact]
+    public async Task Parse_YamlAliasBomb_IsRejected()
+    {
+        // Nine levels of nine aliases each: under 500 characters that expand to 9^9 nodes.
+        var yaml = new StringBuilder("paths: {}\nx-0: &a0 [" + string.Join(",", Enumerable.Repeat("lol", 9)) + "]\n");
+        for (var i = 1; i < 9; i++)
+            yaml.Append($"x-{i}: &a{i} [{string.Join(",", Enumerable.Repeat($"*a{i - 1}", 9))}]\n");
+
+        await Assert.ThrowsAsync<OpenApiParseException>(() => ParseYaml(yaml.ToString()));
+    }
+
+    [Theory]
+    [InlineData("&a [*a]")]
+    [InlineData("{? &a [*a] : 1}")]
+    public async Task Parse_SelfReferencingYaml_IsRejected(string value)
+    {
+        await Assert.ThrowsAsync<OpenApiParseException>(() => ParseYaml($"paths: {{}}\nx-a: {value}\n"));
+    }
+
+    [Fact]
+    public async Task Parse_DeeplyNestedYaml_IsRejected()
+    {
+        var nested = new string('[', 20_000) + new string(']', 20_000);
+        await Assert.ThrowsAsync<OpenApiParseException>(() => ParseYaml($"paths: {{}}\nx-a: {nested}\n"));
+    }
+
+    [Fact]
+    public async Task Parse_LargeSpecSharingResponsesByAlias_IsAccepted()
+    {
+        const int operations = 1_000;
+        var yaml = new StringBuilder("x-common: &common\n  '200': {description: ok, content: {application/json: {schema: {type: object, properties: {a: {type: string}}}}}}\npaths:\n");
+        for (var i = 0; i < operations; i++)
+            yaml.Append($"  /r{i}:\n    get: {{operationId: op{i}, responses: *common}}\n");
+
+        var result = await Parser.ParseAsync(Encoding.UTF8.GetBytes(YamlHeader + yaml));
+
+        Assert.Equal(operations, result.Operations.Count);
     }
 }
