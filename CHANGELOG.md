@@ -22,8 +22,9 @@ the server down. Nothing else changes in how Knotarium behaves.
 
 - **Importing a crafted OpenAPI spec in YAML no longer takes the server down.** A file
   of a few hundred characters could use up all memory or crash the process while it was
-  being imported, from a file or from a URL. Importing needs a login, but the spec
-  itself may come from someone else. Versions 1.0.0 to 1.0.2 are affected
+  being imported, from a file or from a URL. Importing needs a login unless you have
+  switched authentication off, in which case anyone who can reach the server can do it.
+  The spec itself may also come from someone else. Versions 1.0.0 to 1.0.2 are affected
   ([GHSA-7pxr-59rr-hqj2](https://github.com/advisories/GHSA-7pxr-59rr-hqj2)); until you
   upgrade, only import YAML specs you trust. Such a file is now rejected with an error.
   Ordinary specs that reuse parts through YAML aliases still import, up to 500,000
