@@ -123,6 +123,10 @@ public class NodePackageConformanceTests
         // An alias inside of a namespace can use one from outside
         Assert.Contains("Knotarium.Features",
             Find("using K = Knotarium; namespace N { using L = K; class X { L.Features.Y z; } }"));
+        // However many there are in between
+        var chain = string.Concat(Enumerable.Range(1, 9).Select(i => $"namespace N{i} {{ using A{i} = A{i - 1}; "));
+        Assert.Contains("Knotarium.Features",
+            Find("using A0 = Knotarium; " + chain + "class X { A9.Features.Y z; }" + new string('}', 9)));
         // The same name can mean something else in another namespace
         Assert.Contains("Knotarium.Features",
             Find("namespace A { using K = Knotarium; class X { K.Features.Y z; } } namespace B { using K = System; }"));

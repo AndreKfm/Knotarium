@@ -20,9 +20,6 @@ internal static class NodeSourceScanner
     private const string OwnNs = "Knotarium.Nodes";
     private const string Global = "global::";
 
-    // Aliases can name other aliases. The limit ends those that name themselves.
-    private const int MaxAliasDepth = 5;
-
     private static readonly CSharpParseOptions ParseOptions =
         CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
 
@@ -44,13 +41,14 @@ internal static class NodeSourceScanner
         // An alias counts in the whole file, wherever it is declared: too much rather than too little.
         var aliases = nodes.OfType<UsingDirectiveSyntax>()
             .Where(u => u is { Alias: not null, NamespaceOrType: NameSyntax })
-            .ToLookup(u => u.Alias!.Name.Identifier.ValueText,
-                u => GetDottedName((NameSyntax)u.NamespaceOrType), StringComparer.Ordinal);
+            .Select(u => (Name: u.Alias!.Name.Identifier.ValueText,
+                Target: GetDottedName((NameSyntax)u.NamespaceOrType)))
+            .ToList();
 
         return nodes
             .Select(NameAt)
             .OfType<string>()
-            .SelectMany(name => Meanings(name, aliases, MaxAliasDepth))
+            .SelectMany(name => Meanings(name, aliases))
             .Select(name => sorted.FirstOrDefault(p =>
                 name == p || name.StartsWith(p + ".", StringComparison.Ordinal)))
             .OfType<string>()
@@ -69,17 +67,17 @@ internal static class NodeSourceScanner
         _ => null,
     };
 
-    // Everything that a name can stand for, written out in full.
-    private static IEnumerable<string> Meanings(string name, ILookup<string, string> aliases, int depth)
+    // Everything that a name can stand for, written out in full. An alias can name another one, but
+    // each is followed only once on the way, so one that names itself comes to an end.
+    private static IEnumerable<string> Meanings(string name, List<(string Name, string Target)> aliases)
     {
         if (name.StartsWith(Global, StringComparison.Ordinal))
             return [name[Global.Length..]];
 
         var first = name.Split('.')[0];
-        var behindAlias = depth == 0
-            ? []
-            : aliases[first].SelectMany(target => Meanings(target + name[first.Length..], aliases, depth - 1));
-        return [name, "Knotarium." + name, .. behindAlias];
+        var behindAliases = aliases.Where(a => a.Name == first).SelectMany(a =>
+            Meanings(a.Target + name[first.Length..], aliases.Where(other => other != a).ToList()));
+        return [name, "Knotarium." + name, .. behindAliases];
     }
 
     // The identifiers of a name with dots between them, without generic type arguments.
