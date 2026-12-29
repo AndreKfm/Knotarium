@@ -10,8 +10,8 @@ namespace Knotarium.Architecture.Tests;
 /// Checks that node packages under nodes/ reference only the Knotarium projects that
 /// nodes/module.yaml explicitly allows. Each source file is parsed with Roslyn: using directives
 /// (all forms including global::), qualified names in type positions, member-access chains
-/// starting with Knotarium or global::Knotarium, and partial names within namespace Knotarium.Nodes
-/// are all covered. Comments, string literals, and raw strings are not visited. Knotarium.Nodes is
+/// starting with Knotarium or global::Knotarium, partial names within namespace Knotarium.Nodes,
+/// and aliases are all covered. Comments, string literals, and raw strings are not visited. Knotarium.Nodes is
 /// never treated as a project dependency.
 /// </summary>
 public class NodePackageConformanceTests
@@ -105,6 +105,40 @@ public class NodePackageConformanceTests
         // after a project segment, which is an accepted false positive — see NodeSourceScanner.
         Assert.Contains("Knotarium.Features",
             Find("namespace Knotarium.Nodes; class X { void M() { Features.X.Do(); } }"));
+    }
+
+    [Fact]
+    public void Scanner_finds_single_names_in_using_directives()
+    {
+        Assert.Contains("Knotarium.Features", Find("namespace Knotarium.Nodes { using Features; class X { } }"));
+        Assert.Contains("Knotarium.Features", Find("namespace Knotarium.Nodes { using F = Features; class X { } }"));
+    }
+
+    [Fact]
+    public void Scanner_follows_aliases()
+    {
+        Assert.Contains("Knotarium.Features", Find("using K = Knotarium; class X { K.Features.Y z; }"));
+        Assert.Contains("Knotarium.Features", Find("using K = Knotarium; class X { K::Features.Y z; }"));
+        Assert.Contains("Knotarium.Features", Find("using K = global::Knotarium; class X { void M() { K.Features.Y.Do(); } }"));
+        // An alias inside of a namespace can use one from outside
+        Assert.Contains("Knotarium.Features",
+            Find("using K = Knotarium; namespace N { using L = K; class X { L.Features.Y z; } }"));
+        // The same name can mean something else in another namespace
+        Assert.Contains("Knotarium.Features",
+            Find("namespace A { using K = Knotarium; class X { K.Features.Y z; } } namespace B { using K = System; }"));
+
+        Assert.Empty(Find("using K = Knotarium; class X { }"));
+        Assert.Empty(Find("using S = System; class X { S.Features.Y z; }"));
+        // An alias that names itself must not run in circles
+        Assert.Empty(Find("using K = K.L; class X { K.Y z; }"));
+    }
+
+    [Fact]
+    public void Scanner_does_not_shorten_global_names()
+    {
+        Assert.Empty(Find("class X { global::Features.Widget w; }"));
+        Assert.Empty(Find("class X { void M() { global::Features.Widget.Do(); } }"));
+        Assert.Empty(Find("using global::Features;"));
     }
 
     [Fact]

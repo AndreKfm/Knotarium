@@ -8,19 +8,20 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Knotarium.Architecture.Tests;
 
 /// <summary>
-/// Scans C# source text for Knotarium project references using the Roslyn syntax tree.
-/// Comments and all string forms (regular, verbatim, interpolated literal parts, raw) are not
-/// visited. Expression holes inside interpolated strings are visited as code.
-/// Covers: all using-directive forms including global::; qualified names in type positions;
-/// member-access chains starting with Knotarium or global::Knotarium; partial names whose first
-/// segment, prepended with "Knotarium.", matches a known project (e.g. Core.Domain.X or
-/// Features.X.Do() within namespace Knotarium.Nodes). For member-access chains the leftmost
-/// plain identifier is taken as the potential namespace start — this may produce false positives
-/// when a local variable happens to share the name of a project segment, which is acceptable.
+/// Finds the Knotarium projects that C# source text uses, by the names in its syntax tree.
+/// Comments and strings are not looked at, but the code inside of interpolated strings is.
+/// Covers names written out in full, names after global::, names that are shortened because the
+/// packages are in a namespace below Knotarium (Features.X), and aliases (using K = Knotarium).
+/// Nothing is compiled, so a local variable that has the name of a project (Core.X) is taken for
+/// it. A global alias counts only in the file that declares it.
 /// </summary>
 internal static class NodeSourceScanner
 {
     private const string OwnNs = "Knotarium.Nodes";
+    private const string Global = "global::";
+
+    // Aliases can name other aliases. The limit ends those that name themselves.
+    private const int MaxAliasDepth = 5;
 
     private static readonly CSharpParseOptions ParseOptions =
         CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
@@ -38,72 +39,67 @@ internal static class NodeSourceScanner
             .OrderByDescending(p => p.Length)
             .ToList();
 
-        var root = CSharpSyntaxTree.ParseText(source, ParseOptions).GetRoot();
-        var results = new HashSet<string>(StringComparer.Ordinal);
+        var nodes = CSharpSyntaxTree.ParseText(source, ParseOptions).GetRoot().DescendantNodes().ToList();
 
-        foreach (var node in root.DescendantNodes())
-        {
-            // Extract the dotted name for the three node kinds we care about.
-            // QualifiedNameSyntax / AliasQualifiedNameSyntax: name-syntax context (type
-            //   positions, using directives, base lists).  Only the root of each name tree is
-            //   processed — children whose parent is already a NameSyntax are skipped.
-            // MemberAccessExpressionSyntax: expression context.  Only the root of each chain.
-            //   Partial matching is applied here too; `this.X` and `base.X` are naturally
-            //   excluded because their receiver is not an IdentifierNameSyntax.
-            var name = node switch
-            {
-                QualifiedNameSyntax    qn when qn.Parent is not NameSyntax => GetDottedName(qn),
-                AliasQualifiedNameSyntax aq when aq.Parent is not NameSyntax => GetDottedName(aq),
-                MemberAccessExpressionSyntax ma
-                    when ma.Parent is not MemberAccessExpressionSyntax => ExtractChain(ma),
-                _ => null,
-            };
+        // An alias counts in the whole file, wherever it is declared: too much rather than too little.
+        var aliases = nodes.OfType<UsingDirectiveSyntax>()
+            .Where(u => u is { Alias: not null, NamespaceOrType: NameSyntax })
+            .ToLookup(u => u.Alias!.Name.Identifier.ValueText,
+                u => GetDottedName((NameSyntax)u.NamespaceOrType), StringComparer.Ordinal);
 
-            if (name is null or "") continue;
-            TryAdd(name, sorted, results, full: name.StartsWith("Knotarium.", StringComparison.Ordinal));
-        }
-
-        return results;
+        return nodes
+            .Select(NameAt)
+            .OfType<string>()
+            .SelectMany(name => Meanings(name, aliases, MaxAliasDepth))
+            .Select(name => sorted.FirstOrDefault(p =>
+                name == p || name.StartsWith(p + ".", StringComparison.Ordinal)))
+            .OfType<string>()
+            .ToHashSet(StringComparer.Ordinal);
     }
 
-    private static void TryAdd(string name, List<string> sorted, HashSet<string> results, bool full)
+    // The dotted name that begins at this node, or null. Only the outermost node of a name counts.
+    private static string? NameAt(SyntaxNode node) => node switch
     {
-        var lookup = full ? name : "Knotarium." + name;
-        var project = sorted.FirstOrDefault(p =>
-            lookup == p || lookup.StartsWith(p + ".", StringComparison.Ordinal));
-        if (project is not null)
-            results.Add(project);
-    }
-
-    // Returns the dot-separated identifier chain of a NameSyntax, ignoring generic type args
-    // and stripping any leading alias qualifier (global::).
-    private static string GetDottedName(NameSyntax name) => name switch
-    {
-        QualifiedNameSyntax    qn => GetDottedName(qn.Left) + "." + GetDottedName(qn.Right),
-        AliasQualifiedNameSyntax aq => GetDottedName(aq.Name),   // global::X → X
-        GenericNameSyntax      gn => gn.Identifier.ValueText,
-        IdentifierNameSyntax   id => id.Identifier.ValueText,
-        _                         => name.ToString(),
+        QualifiedNameSyntax or AliasQualifiedNameSyntax when node.Parent is not NameSyntax
+            => GetDottedName((NameSyntax)node),
+        // A name without a dot can only be a namespace in a using directive.
+        IdentifierNameSyntax { Parent: UsingDirectiveSyntax } id => GetDottedName(id),
+        MemberAccessExpressionSyntax ma when ma.Parent is not MemberAccessExpressionSyntax
+            => GetDottedChain(ma),
+        _ => null,
     };
 
-    // Rebuilds a MemberAccessExpressionSyntax chain into a dotted string.
-    // Returns "" when the leftmost expression is not a plain identifier or alias-qualified name.
-    private static string ExtractChain(MemberAccessExpressionSyntax node)
+    // Everything that a name can stand for, written out in full.
+    private static IEnumerable<string> Meanings(string name, ILookup<string, string> aliases, int depth)
     {
-        var parts = new List<string>();
-        SyntaxNode current = node;
-        while (current is MemberAccessExpressionSyntax ma)
-        {
-            parts.Add(ma.Name.Identifier.ValueText);
-            current = ma.Expression;
-        }
-        if (current is IdentifierNameSyntax id)
-            parts.Add(id.Identifier.ValueText);
-        else if (current is AliasQualifiedNameSyntax aq)
-            parts.Add(GetDottedName(aq));                         // global::Knotarium → Knotarium
-        else
-            return "";
-        parts.Reverse();
-        return string.Join(".", parts);
+        if (name.StartsWith(Global, StringComparison.Ordinal))
+            return [name[Global.Length..]];
+
+        var first = name.Split('.')[0];
+        var behindAlias = depth == 0
+            ? []
+            : aliases[first].SelectMany(target => Meanings(target + name[first.Length..], aliases, depth - 1));
+        return [name, "Knotarium." + name, .. behindAlias];
     }
+
+    // The identifiers of a name with dots between them, without generic type arguments.
+    private static string GetDottedName(NameSyntax name) => name switch
+    {
+        QualifiedNameSyntax qn => GetDottedName(qn.Left) + "." + GetDottedName(qn.Right),
+        AliasQualifiedNameSyntax { Alias.Identifier.RawKind: (int)SyntaxKind.GlobalKeyword } aq
+            => Global + GetDottedName(aq.Name),
+        AliasQualifiedNameSyntax aq => GetDottedName(aq.Alias) + "." + GetDottedName(aq.Name),
+        SimpleNameSyntax sn => sn.Identifier.ValueText,
+        _ => name.ToString(),
+    };
+
+    // The same for a chain such as Knotarium.Features.X.Do. Null if it does not begin with a name,
+    // as in this.Features.X.
+    private static string? GetDottedChain(ExpressionSyntax node) => node switch
+    {
+        MemberAccessExpressionSyntax ma when GetDottedChain(ma.Expression) is { } left
+            => left + "." + ma.Name.Identifier.ValueText,
+        NameSyntax name => GetDottedName(name),
+        _ => null,
+    };
 }
