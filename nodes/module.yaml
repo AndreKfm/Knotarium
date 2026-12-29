@@ -6,7 +6,8 @@ module:
   path: nodes
   owner_role: extension-surface
   intention: File-system-discovered node packages used by the runtime and editor.
-  allowed_project_dependencies: []
+  allowed_project_dependencies:
+    - Knotarium.Core
   forbidden_project_dependencies: []
   component_map:
     - path: nodes/*
